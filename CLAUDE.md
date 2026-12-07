@@ -18,7 +18,7 @@ Halı saha maçları için takım dengeleme web uygulaması.
 
 - Takım dengeleme ve puan güncelleme mantığı, Next.js'ten ve Supabase'den bağımsız, ayrı **saf TypeScript fonksiyonlarında** olmalı. Bu fonksiyonların her biri için Vitest birim testi yazılmalı.
 - Kullanıcıya görünen tüm arayüz metinleri **Türkçe** olmalı.
-- Her değişiklikten sonra testleri (`npx vitest run`) ve build'i (`npm run build`) çalıştır.
+- Her değişiklikten sonra testleri (`npm test`) ve build'i (`npm run build`) çalıştır.
 
 ## Commands
 
@@ -27,7 +27,10 @@ Halı saha maçları için takım dengeleme web uygulaması.
 - `npm run lint` — ESLint (flat config, `eslint-config-next` core-web-vitals + typescript)
 - `npm start` — serve the production build
 
-Vitest is the chosen test framework but is not installed yet. Once it is: `npx vitest run` runs all tests, `npx vitest run path/to/file.test.ts` runs a single file.
+- `npm test` — run all Vitest tests once (`vitest run`); `npm run test:watch` for watch mode
+- `npm test -- lib/balance.test.ts` — single file; add `-t "<test name>"` for a single test
+
+Vitest 4 is used (not 5) because Vitest 5 does not support Node 25, which this machine runs. Config is `vitest.config.mts` (node environment, `@/*` alias via `resolve.tsconfigPaths`). Tests live next to the code as `*.test.ts`.
 
 ## Stack and versions
 
