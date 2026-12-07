@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import type { Player, Teams } from "@/lib/balance";
 import { MAX_PLAYERS } from "@/lib/balance";
-import { buildTeams } from "./actions";
+import { buildTeams, saveMatch } from "./actions";
 import { Section } from "./section";
 
 const totalRating = (team: Player[]) => team.reduce((sum, p) => sum + p.rating, 0);
@@ -13,6 +13,8 @@ export function TeamBuilder({ players }: { players: Player[] }) {
   const [teams, setTeams] = useState<Teams | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [saving, startSaving] = useTransition();
+  const [saved, setSaved] = useState(false);
 
   // Silinmiş ya da artık listede olmayan oyuncuları sayma.
   const selectedIds = players.filter((p) => selected.has(p.id)).map((p) => p.id);
@@ -22,6 +24,7 @@ export function TeamBuilder({ players }: { players: Player[] }) {
     setSelected(next);
     setTeams(null);
     setError(null);
+    setSaved(false);
   }
 
   function toggle(id: string) {
@@ -33,6 +36,7 @@ export function TeamBuilder({ players }: { players: Player[] }) {
 
   function handleBuild() {
     setError(null);
+    setSaved(false);
     startTransition(async () => {
       const result = await buildTeams(selectedIds);
       if ("error" in result) {
@@ -44,13 +48,31 @@ export function TeamBuilder({ players }: { players: Player[] }) {
     });
   }
 
+  function handleSave() {
+    if (!teams) return;
+    setError(null);
+    startSaving(async () => {
+      const result = await saveMatch(
+        teams.teamA.map((p) => p.id),
+        teams.teamB.map((p) => p.id),
+      );
+      if (result.error) {
+        setError(result.error);
+      } else {
+        setSelected(new Set());
+        setTeams(null);
+        setSaved(true);
+      }
+    });
+  }
+
   // Takımlar kurulduktan sonra bir oyuncunun puanı değiştiyse sonuç eskidir.
   const currentRatings = new Map(players.map((p) => [p.id, p.rating]));
   const teamsOutdated =
     teams !== null &&
     [...teams.teamA, ...teams.teamB].some((p) => currentRatings.get(p.id) !== p.rating);
 
-  const canBuild = count >= 2 && count <= MAX_PLAYERS && !pending;
+  const canBuild = count >= 2 && count <= MAX_PLAYERS && !pending && !saving;
 
   return (
     <>
@@ -139,7 +161,24 @@ export function TeamBuilder({ players }: { players: Player[] }) {
             Bazı oyuncuların puanı değişti. Güncel puanlarla takımları yeniden kurun.
           </p>
         )}
-        {teams && <TeamsResult teams={teams} />}
+        {saved && (
+          <p role="status" className="mt-3 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+            Maç kaydedildi. Skoru aşağıdaki &quot;Son maçlar&quot; bölümünden girebilirsiniz.
+          </p>
+        )}
+        {teams && (
+          <>
+            <TeamsResult teams={teams} />
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving || pending || teamsOutdated}
+              className="mt-4 min-h-12 w-full rounded-lg border-2 border-emerald-700 px-4 text-lg font-semibold text-emerald-800 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {saving ? "Kaydediliyor…" : "Maçı Kaydet"}
+            </button>
+          </>
+        )}
       </Section>
     </>
   );

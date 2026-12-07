@@ -42,8 +42,9 @@ Single page app (`app/page.tsx`) with the data flow:
 
 - **Reads**: `lib/players.ts` (`getPlayers`) queries Supabase from a Server Component rendered inside `<Suspense>`. It calls `connection()` first so the query runs per request, not at build time.
 - **Writes / computation**: Server Actions in `app/actions.ts`. `addPlayer` inserts then calls `refresh()` to re-render the page. `buildTeams` receives only player IDs, re-reads ratings from the DB (never trusts client ratings) and runs the pure `balanceTeams` from `lib/balance.ts`.
-- **Client state**: attendance selection and team results live in `app/team-builder.tsx`; nothing about a team draft is persisted yet.
-- **Supabase**: one shared client in `lib/supabase.ts` (publishable key, no auth session). Schema is `supabase/schema.sql` and is applied manually in the Supabase SQL Editor — there are no migrations.
+- **Client state**: attendance selection and team results live in `app/team-builder.tsx` until "Maçı Kaydet" persists them.
+- **Match lifecycle**: `saveMatch` → RPC `create_match` (match + roster, status `planned`). `completeMatch` reads the roster's current ratings, computes new ones with the pure `calculateEloUpdates` (`lib/elo.ts`, team-average Elo, K=32), then calls RPC `complete_match`, which writes score, status, ratings and per-player `rating_change` in one transaction. It passes each player's `old_rating` and the RPC aborts if any rating changed in between (optimistic concurrency). RPC `raise exception` messages are Turkish and shown to the user as-is (code `P0001`).
+- **Supabase**: one shared client in `lib/supabase.ts` (publishable key, no auth session, no generated DB types — embedded many-to-one relations like `match_players → players` come back as objects, so results are cast via `unknown`). SQL lives in `supabase/` and is applied manually in the Supabase SQL Editor, in order: `schema.sql`, then `002_match_functions.sql`. There is no migration tooling; schema changes go in a new numbered file.
 
 Non-obvious configuration to keep in mind:
 

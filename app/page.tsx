@@ -1,9 +1,11 @@
 import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
+import { getRecentMatches, type MatchSummary } from "@/lib/matches";
 import { getPlayers } from "@/lib/players";
 import type { Player } from "@/lib/balance";
 import { AddPlayerForm } from "./add-player-form";
 import { PlayerList } from "./player-list";
+import { RecentMatches } from "./recent-matches";
 import { Section } from "./section";
 import { TeamBuilder } from "./team-builder";
 
@@ -13,13 +15,20 @@ export default function Home() {
       <header className="mb-2">
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">⚽ Halı Saha Dengele</h1>
         <p className="mt-1 text-zinc-600">
-          Oyuncuları ekleyin, maça gelenleri seçin, puanlara göre dengeli iki takım kurun.
+          Oyuncuları ekleyin, maça gelenleri seçin, puanlara göre dengeli iki takım kurun. Maç
+          sonucunu girince puanlar otomatik güncellenir.
         </p>
       </header>
 
       <Suspense fallback={<LoadingSections />}>
         <PlayerSections />
       </Suspense>
+
+      <Section step={4} title="Son maçlar">
+        <Suspense fallback={<div className="h-32 animate-pulse rounded-lg bg-zinc-100" />}>
+          <RecentMatchesSection />
+        </Suspense>
+      </Section>
     </main>
   );
 }
@@ -51,6 +60,22 @@ async function PlayerSections() {
       <TeamBuilder players={players} />
     </>
   );
+}
+
+async function RecentMatchesSection() {
+  let matches: MatchSummary[];
+  try {
+    matches = await getRecentMatches();
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error(error);
+    return (
+      <p role="alert" className="text-sm text-red-700">
+        Maçlar yüklenemedi. Lütfen sayfayı yenileyin.
+      </p>
+    );
+  }
+  return <RecentMatches matches={matches} />;
 }
 
 function LoadingSections() {
