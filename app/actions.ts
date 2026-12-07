@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { balanceTeams, MAX_PLAYERS, type Teams } from "@/lib/balance";
+import { parseLevel, parseRating, MAX_RATING, MIN_RATING } from "@/lib/rating";
 import { supabase } from "@/lib/supabase";
 
 const MAX_NAME_LENGTH = 50;
@@ -21,13 +22,52 @@ export async function addPlayer(
     return { error: `Oyuncu adı en fazla ${MAX_NAME_LENGTH} karakter olabilir.` };
   }
 
-  const { error } = await supabase.from("players").insert({ name });
+  const level = formData.get("level");
+  const rating = parseLevel(typeof level === "string" ? level : null);
+  if (rating === null) return { error: "Geçersiz seviye seçimi." };
+
+  // Seviye seçilmediyse puan gönderilmez; veritabanı varsayılanı (1000) kullanılır.
+  const { error } = await supabase
+    .from("players")
+    .insert(rating === undefined ? { name } : { name, rating });
   if (error) {
     if (error.code === "23505") {
       return { error: `"${name}" adında bir oyuncu zaten var.` };
     }
     console.error("Oyuncu eklenemedi:", error);
     return { error: "Oyuncu eklenemedi. Lütfen tekrar deneyin." };
+  }
+
+  refresh();
+  return {};
+}
+
+export type UpdateRatingResult = { error?: string };
+
+export async function updatePlayerRating(
+  playerId: string,
+  value: unknown,
+): Promise<UpdateRatingResult> {
+  if (typeof playerId !== "string" || !playerId) {
+    return { error: "Geçersiz oyuncu." };
+  }
+  const rating = parseRating(value);
+  if (rating === null) {
+    return { error: `Puan ${MIN_RATING} ile ${MAX_RATING} arasında bir tam sayı olmalı.` };
+  }
+
+  const { data, error } = await supabase
+    .from("players")
+    .update({ rating })
+    .eq("id", playerId)
+    .select("id");
+
+  if (error) {
+    console.error("Puan güncellenemedi:", error);
+    return { error: "Puan güncellenemedi. Lütfen tekrar deneyin." };
+  }
+  if (data.length === 0) {
+    return { error: "Oyuncu bulunamadı. Sayfayı yenileyip tekrar deneyin." };
   }
 
   refresh();
