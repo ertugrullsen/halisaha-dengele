@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import { getRecentMatches, type MatchSummary } from "@/lib/matches";
@@ -13,7 +14,15 @@ export default function Home() {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-6 sm:py-10">
       <header className="mb-2">
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">⚽ Halı Saha Dengele</h1>
+        <div className="flex items-start justify-between gap-4">
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">⚽ Halı Saha Dengele</h1>
+          <Link
+            href="/ekip"
+            className="mt-1 shrink-0 text-sm font-medium text-emerald-700 hover:underline"
+          >
+            Ekip
+          </Link>
+        </div>
         <p className="mt-1 text-zinc-600">
           Oyuncuları ekleyin, maça gelenleri seçin, puanlara göre dengeli iki takım kurun. Maç
           sonucunu girince puanlar otomatik güncellenir.
