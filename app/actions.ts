@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { balanceTeams, MAX_PLAYERS, type Teams } from "@/lib/balance";
 import { calculateEloUpdates } from "@/lib/elo";
+import { deleteOutcomeMessage, isUuid } from "@/lib/player-delete";
 import { parseLevel, parseRating, MAX_RATING, MIN_RATING } from "@/lib/rating";
 import { MAX_SCORE, parseScore } from "@/lib/score";
 import { supabase } from "@/lib/supabase";
@@ -62,6 +63,7 @@ export async function updatePlayerRating(
     .from("players")
     .update({ rating })
     .eq("id", playerId)
+    .is("deleted_at", null)
     .select("id");
 
   if (error) {
@@ -74,6 +76,38 @@ export async function updatePlayerRating(
 
   refresh();
   return {};
+}
+
+export type DeletePlayerResult = { message: string } | { error: string };
+
+/**
+ * Oyuncuyu siler. Maç geçmişi olan oyuncu tamamen silinmez, arşivlenir; böylece
+ * geçmiş maç kayıtları bozulmaz (bkz. supabase/003_delete_player.sql).
+ */
+export async function deletePlayer(playerId: string, name: string): Promise<DeletePlayerResult> {
+  if (!isUuid(playerId)) return { error: "Geçersiz oyuncu." };
+  const displayName = typeof name === "string" && name ? name : "Oyuncu";
+
+  const { data, error } = await supabase.rpc("delete_player", { p_player_id: playerId });
+  if (error) {
+    console.error("Oyuncu silinemedi:", error);
+    if (error.code === "PGRST202") {
+      return {
+        error:
+          "Veritabanı fonksiyonu bulunamadı. supabase/003_delete_player.sql dosyasını Supabase'de çalıştırın.",
+      };
+    }
+    return { error: rpcErrorMessage(error, "Oyuncu silinemedi. Lütfen tekrar deneyin.") };
+  }
+
+  const message = deleteOutcomeMessage(data, displayName);
+  if (!message) {
+    console.error("delete_player beklenmeyen sonuç döndürdü:", data);
+    return { error: "Oyuncu silinemedi. Lütfen tekrar deneyin." };
+  }
+
+  refresh();
+  return { message };
 }
 
 export type BuildTeamsResult = { teams: Teams } | { error: string };
@@ -98,7 +132,8 @@ export async function buildTeams(playerIds: string[]): Promise<BuildTeamsResult>
   const { data, error } = await supabase
     .from("players")
     .select("id, name, rating")
-    .in("id", ids);
+    .in("id", ids)
+    .is("deleted_at", null);
 
   if (error) {
     console.error("Oyuncular okunamadı:", error);

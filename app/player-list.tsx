@@ -2,15 +2,46 @@
 
 import { useState, useTransition } from "react";
 import type { Player } from "@/lib/balance";
+import { deleteConfirmationMessage } from "@/lib/player-delete";
 import { MAX_RATING, MIN_RATING } from "@/lib/rating";
-import { updatePlayerRating } from "./actions";
+import { deletePlayer, updatePlayerRating } from "./actions";
 
 export function PlayerList({ players }: { players: Player[] }) {
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ text: string; isError: boolean } | null>(null);
+  const [, startTransition] = useTransition();
+
+  function handleDelete(player: Player) {
+    if (!window.confirm(deleteConfirmationMessage(player.name))) return;
+    setFeedback(null);
+    setDeletingId(player.id);
+    startTransition(async () => {
+      const result = await deletePlayer(player.id, player.name);
+      setDeletingId(null);
+      setFeedback(
+        "error" in result
+          ? { text: result.error, isError: true }
+          : { text: result.message, isError: false },
+      );
+    });
+  }
+
+  const feedbackMessage = feedback && (
+    <p
+      role={feedback.isError ? "alert" : "status"}
+      className={`mb-2 text-sm ${feedback.isError ? "text-red-700" : "text-emerald-700"}`}
+    >
+      {feedback.text}
+    </p>
+  );
 
   if (players.length === 0) {
     return (
-      <p className="mt-4 text-sm text-zinc-500">Henüz oyuncu yok. İlk oyuncuyu yukarıdan ekleyin.</p>
+      <div className="mt-4">
+        {feedbackMessage}
+        <p className="text-sm text-zinc-500">Henüz oyuncu yok. İlk oyuncuyu yukarıdan ekleyin.</p>
+      </div>
     );
   }
 
@@ -19,6 +50,7 @@ export function PlayerList({ players }: { players: Player[] }) {
       <h3 className="mb-2 text-sm font-medium text-zinc-700">
         Oyuncu listesi <span className="text-zinc-500">({players.length})</span>
       </h3>
+      {feedbackMessage}
       <ol className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
         {players.map((player, i) => (
           <li key={player.id} className="px-3 py-2">
@@ -39,6 +71,15 @@ export function PlayerList({ players }: { players: Player[] }) {
                   className="min-h-9 rounded-md px-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50"
                 >
                   Düzenle
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(player)}
+                  disabled={deletingId !== null}
+                  aria-label={`${player.name} oyuncusunu sil`}
+                  className="min-h-9 rounded-md px-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                >
+                  {deletingId === player.id ? "Siliniyor…" : "Sil"}
                 </button>
               </div>
             )}
