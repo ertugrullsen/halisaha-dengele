@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import type { MatchPlayer, MatchStatus, MatchSummary } from "@/lib/matches";
 import { MAX_SCORE } from "@/lib/score";
-import { cancelMatch, completeMatch } from "./actions";
+import { cancelMatch, completeMatch, deleteMatch } from "./actions";
 
 // Saat dilimi sabit: sunucu (Vercel, UTC) ve tarayıcı aynı metni üretsin.
 const dateFormat = new Intl.DateTimeFormat("tr-TR", {
@@ -69,8 +69,44 @@ function MatchCard({ match }: { match: MatchSummary }) {
         <Roster title="B Takımı" players={match.teamB} titleClass="text-sky-700" showChange={completed} />
       </div>
 
-      {match.status === "planned" && <ResultForm matchId={match.id} />}
+      {match.status === "planned" ? (
+        <ResultForm matchId={match.id} />
+      ) : (
+        <DeleteMatchButton matchId={match.id} />
+      )}
     </article>
+  );
+}
+
+function DeleteMatchButton({ matchId }: { matchId: string }) {
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function handleDelete() {
+    if (!window.confirm("Bu maç geçmişten silinsin mi? Oyuncu puanları değişmez.")) return;
+    setError(null);
+    startTransition(async () => {
+      const result = await deleteMatch(matchId);
+      if (result.error) setError(result.error);
+    });
+  }
+
+  return (
+    <div className="mt-3 flex flex-col items-end border-t border-zinc-100 pt-2">
+      <button
+        type="button"
+        onClick={handleDelete}
+        disabled={pending}
+        className="min-h-9 rounded-md px-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+      >
+        {pending ? "Siliniyor…" : "Maçı sil"}
+      </button>
+      {error && (
+        <p role="alert" className="mt-1 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 

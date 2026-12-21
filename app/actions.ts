@@ -285,3 +285,30 @@ export async function cancelMatch(matchId: string): Promise<MatchActionResult> {
   refresh();
   return {};
 }
+
+/**
+ * Maçı geçmişten kaldırır (yumuşak silme). Oyuncu puanları değişmez.
+ * Sonucu beklenen maç silinemez; önce tamamlanmalı ya da iptal edilmeli.
+ */
+export async function deleteMatch(matchId: string): Promise<MatchActionResult> {
+  if (!isUuid(matchId)) return { error: "Geçersiz maç." };
+
+  const { data, error } = await supabase
+    .from("matches")
+    .update({ deleted_at: new Date().toISOString() })
+    .eq("id", matchId)
+    .neq("status", "planned")
+    .is("deleted_at", null)
+    .select("id");
+
+  if (error) {
+    console.error("Maç silinemedi:", error);
+    return { error: "Maç silinemedi. Lütfen tekrar deneyin." };
+  }
+  if (data.length === 0) {
+    return { error: "Maç silinemedi. Sayfayı yenileyip tekrar deneyin." };
+  }
+
+  refresh();
+  return {};
+}

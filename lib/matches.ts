@@ -43,6 +43,7 @@ export async function getRecentMatches(): Promise<MatchSummary[]> {
     .select(
       "id, played_at, status, team_a_score, team_b_score, match_players(team, rating_change, players(id, name))",
     )
+    .is("deleted_at", null)
     .order("played_at", { ascending: false })
     .limit(RECENT_MATCH_LIMIT);
 
