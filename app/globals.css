@@ -7,3 +7,44 @@
 :root {
   color-scheme: light;
 }
+
+/* Karanlık mod: bileşenleri tek tek değiştirmek yerine renk değişkenleri yeniden tanımlanır. */
+:root.dark {
+  color-scheme: dark;
+  --color-zinc-50: #0b0f0e;
+  --color-zinc-100: #1f2624;
+  --color-zinc-200: #2b3431;
+  --color-zinc-300: #3f4a46;
+  --color-zinc-400: #6b7773;
+  --color-zinc-500: #8f9b97;
+  --color-zinc-600: #a8b3af;
+  --color-zinc-700: #c6cfcc;
+  --color-zinc-900: #eef2f1;
+  --color-emerald-50: #0c2a20;
+  --color-emerald-100: #11392b;
+  --color-amber-50: #2b2008;
+  --color-amber-100: #3b2c0a;
+  --color-amber-800: #fcd34d;
+  --color-red-50: #2d1112;
+  --color-red-700: #fca5a5;
+  --color-sky-700: #0369a1;
+}
+
+/* Beyaz kart zeminleri; beyaz yazılar (text-white) değişmez. */
+:root.dark .bg-white {
+  background-color: #141a18;
+}
+
+/* Koyu zeminde okunsun diye renkli yazılar açılır. */
+:root.dark .text-emerald-700,
+:root.dark .text-emerald-800 {
+  color: #6ee7b7;
+}
+:root.dark .text-sky-700 {
+  color: #7dd3fc;
+}
+
+:root:not(.dark) .only-dark,
+:root.dark .only-light {
+  display: none;
+}

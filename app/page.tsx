@@ -9,6 +9,7 @@ import { PlayerList } from "./player-list";
 import { RecentMatches } from "./recent-matches";
 import { Section } from "./section";
 import { TeamBuilder } from "./team-builder";
+import { ThemeToggle } from "./theme-toggle";
 
 export default function Home() {
   return (
@@ -23,6 +24,7 @@ export default function Home() {
             <Link href="/ekip" className="hover:underline">
               Ekip
             </Link>
+            <ThemeToggle />
           </nav>
         </div>
         <p className="mt-1 text-zinc-600">

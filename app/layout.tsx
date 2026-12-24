@@ -17,9 +17,15 @@ export const viewport: Viewport = {
   themeColor: "#047857",
 };
 
+// Sayfa çizilmeden önce çalışır, böylece açık temadan karanlığa "yanıp sönme" olmaz.
+const themeScript = `try{var t=localStorage.getItem("theme");if(t==="dark"||(!t&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")}catch(e){}`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="tr" className={`${geistSans.variable} h-full antialiased`}>
+    <html lang="tr" className={`${geistSans.variable} h-full antialiased`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body className="min-h-full bg-zinc-50 font-sans text-zinc-900">{children}</body>
     </html>
   );
