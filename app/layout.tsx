@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
 import "./globals.css";
+import { PitchBackground } from "./pitch-background";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -26,7 +27,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body className="min-h-full bg-zinc-50 font-sans text-zinc-900">{children}</body>
+      <body className="min-h-full bg-zinc-50 font-sans text-zinc-900">
+        <PitchBackground />
+        {children}
+      </body>
     </html>
   );
 }

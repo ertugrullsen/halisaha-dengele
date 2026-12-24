@@ -48,3 +48,40 @@
 :root.dark .only-light {
   display: none;
 }
+
+/* Arka plan: saha çizgileri ve gezen ışık. */
+.pitch-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: #059669;
+  stroke-width: 2;
+  opacity: 0.18;
+}
+
+.pitch-light {
+  position: absolute;
+  top: -35vmax;
+  left: -35vmax;
+  width: 70vmax;
+  height: 70vmax;
+  background: radial-gradient(closest-side, rgb(16 185 129 / 0.22), transparent);
+  animation: pitch-light 24s ease-in-out infinite alternate;
+}
+
+@keyframes pitch-light {
+  50% {
+    transform: translate(100vw, 40vh);
+  }
+  100% {
+    transform: translate(30vw, 100vh);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pitch-light {
+    animation: none;
+  }
+}
