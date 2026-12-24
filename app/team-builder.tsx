@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import type { Player, Teams } from "@/lib/balance";
 import { MAX_PLAYERS } from "@/lib/balance";
+import { teamsShareText, whatsappUrl } from "@/lib/share";
 import { buildTeams, saveMatch } from "./actions";
 import { Section } from "./section";
 
@@ -184,6 +185,16 @@ export function TeamBuilder({ players }: { players: Player[] }) {
               >
                 🔀 Başka kadro öner ({optionIndex + 1}/{options.length})
               </button>
+            )}
+            {!teamsOutdated && (
+              <a
+                href={whatsappUrl(teamsShareText(teams))}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-4 flex min-h-12 w-full items-center justify-center rounded-lg bg-green-700 px-4 font-semibold text-white hover:bg-green-800"
+              >
+                WhatsApp&apos;ta paylaş
+              </a>
             )}
             <button
               type="button"
