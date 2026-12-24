@@ -16,12 +16,14 @@ export default function Home() {
       <header className="mb-2">
         <div className="flex items-start justify-between gap-4">
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">⚽ Halı Saha Dengele</h1>
-          <Link
-            href="/ekip"
-            className="mt-1 shrink-0 text-sm font-medium text-emerald-700 hover:underline"
-          >
-            Ekip
-          </Link>
+          <nav className="mt-1 flex shrink-0 gap-4 text-sm font-medium text-emerald-700">
+            <Link href="/giris" className="hover:underline">
+              Yönetici
+            </Link>
+            <Link href="/ekip" className="hover:underline">
+              Ekip
+            </Link>
+          </nav>
         </div>
         <p className="mt-1 text-zinc-600">
           Oyuncuları ekleyin, maça gelenleri seçin, puanlara göre dengeli iki takım kurun. Maç

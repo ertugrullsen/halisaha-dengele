@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { ADMIN_REQUIRED, isAdmin } from "@/lib/admin";
 import { balanceAlternatives, MAX_PLAYERS, type Teams } from "@/lib/balance";
 import { calculateEloUpdates } from "@/lib/elo";
 import { deleteOutcomeMessage, isUuid } from "@/lib/player-delete";
@@ -16,6 +17,8 @@ export async function addPlayer(
   _prev: AddPlayerState,
   formData: FormData,
 ): Promise<AddPlayerState> {
+  if (!(await isAdmin())) return { error: ADMIN_REQUIRED };
+
   const name = String(formData.get("name") ?? "")
     .trim()
     .replace(/\s+/g, " ");
@@ -51,6 +54,8 @@ export async function updatePlayerRating(
   playerId: string,
   value: unknown,
 ): Promise<UpdateRatingResult> {
+  if (!(await isAdmin())) return { error: ADMIN_REQUIRED };
+
   if (typeof playerId !== "string" || !playerId) {
     return { error: "Geçersiz oyuncu." };
   }
@@ -85,6 +90,8 @@ export type DeletePlayerResult = { message: string } | { error: string };
  * geçmiş maç kayıtları bozulmaz (bkz. supabase/003_delete_player.sql).
  */
 export async function deletePlayer(playerId: string, name: string): Promise<DeletePlayerResult> {
+  if (!(await isAdmin())) return { error: ADMIN_REQUIRED };
+
   if (!isUuid(playerId)) return { error: "Geçersiz oyuncu." };
   const displayName = typeof name === "string" && name ? name : "Oyuncu";
 
@@ -172,6 +179,8 @@ const isIdList = (value: unknown): value is string[] =>
 
 /** Kurulan takımları yeni bir maç olarak kaydeder (durum: planlandı). */
 export async function saveMatch(teamAIds: string[], teamBIds: string[]): Promise<MatchActionResult> {
+  if (!(await isAdmin())) return { error: ADMIN_REQUIRED };
+
   if (!isIdList(teamAIds) || !isIdList(teamBIds) || teamAIds.length === 0 || teamBIds.length === 0) {
     return { error: "Her iki takımda da en az bir oyuncu olmalı." };
   }
@@ -207,6 +216,8 @@ export async function completeMatch(
   scoreAInput: unknown,
   scoreBInput: unknown,
 ): Promise<MatchActionResult> {
+  if (!(await isAdmin())) return { error: ADMIN_REQUIRED };
+
   if (typeof matchId !== "string" || !matchId) return { error: "Geçersiz maç." };
 
   const scoreA = parseScore(scoreAInput);
@@ -265,6 +276,8 @@ export async function completeMatch(
 
 /** Oynanmamış (planlanmış) bir maçı iptal eder. Puanlar değişmez. */
 export async function cancelMatch(matchId: string): Promise<MatchActionResult> {
+  if (!(await isAdmin())) return { error: ADMIN_REQUIRED };
+
   if (typeof matchId !== "string" || !matchId) return { error: "Geçersiz maç." };
 
   const { data, error } = await supabase
@@ -291,6 +304,8 @@ export async function cancelMatch(matchId: string): Promise<MatchActionResult> {
  * Sonucu beklenen maç silinemez; önce tamamlanmalı ya da iptal edilmeli.
  */
 export async function deleteMatch(matchId: string): Promise<MatchActionResult> {
+  if (!(await isAdmin())) return { error: ADMIN_REQUIRED };
+
   if (!isUuid(matchId)) return { error: "Geçersiz maç." };
 
   const { data, error } = await supabase
