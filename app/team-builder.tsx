@@ -4,10 +4,12 @@ import { useState, useTransition } from "react";
 import type { Player, Teams } from "@/lib/balance";
 import { MAX_PLAYERS } from "@/lib/balance";
 import { teamsShareText, whatsappUrl } from "@/lib/share";
+import { shareLineupImage } from "@/lib/share-image";
 import { buildTeams, saveMatch } from "./actions";
 import { Section } from "./section";
 
-const totalRating = (team: Player[]) => team.reduce((sum, p) => sum + p.rating, 0);
+const totalRating = (team: Player[]) =>
+  team.reduce((sum, p) => sum + p.rating, 0);
 
 export function TeamBuilder({ players }: { players: Player[] }) {
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
@@ -20,7 +22,9 @@ export function TeamBuilder({ players }: { players: Player[] }) {
   const [saved, setSaved] = useState(false);
 
   // Silinmiş ya da artık listede olmayan oyuncuları sayma.
-  const selectedIds = players.filter((p) => selected.has(p.id)).map((p) => p.id);
+  const selectedIds = players
+    .filter((p) => selected.has(p.id))
+    .map((p) => p.id);
   const count = selectedIds.length;
 
   function updateSelection(next: Set<string>) {
@@ -74,7 +78,9 @@ export function TeamBuilder({ players }: { players: Player[] }) {
   const currentRatings = new Map(players.map((p) => [p.id, p.rating]));
   const teamsOutdated =
     teams !== null &&
-    [...teams.teamA, ...teams.teamB].some((p) => currentRatings.get(p.id) !== p.rating);
+    [...teams.teamA, ...teams.teamB].some(
+      (p) => currentRatings.get(p.id) !== p.rating,
+    );
 
   const canBuild = count >= 2 && count <= MAX_PLAYERS && !pending && !saving;
 
@@ -87,12 +93,15 @@ export function TeamBuilder({ players }: { players: Player[] }) {
           <>
             <div className="mb-3 flex items-center justify-between gap-2 text-sm">
               <span className="text-zinc-600">
-                <strong className="text-zinc-900">{count}</strong> oyuncu seçildi
+                <strong className="text-zinc-900">{count}</strong> oyuncu
+                seçildi
               </span>
               <div className="flex gap-1">
                 <button
                   type="button"
-                  onClick={() => updateSelection(new Set(players.map((p) => p.id)))}
+                  onClick={() =>
+                    updateSelection(new Set(players.map((p) => p.id)))
+                  }
                   className="min-h-9 rounded-md px-2 font-medium text-emerald-700 hover:bg-emerald-50"
                 >
                   Tümünü seç
@@ -125,8 +134,12 @@ export function TeamBuilder({ players }: { players: Player[] }) {
                         onChange={() => toggle(player.id)}
                         className="size-5 accent-emerald-700"
                       />
-                      <span className="min-w-0 flex-1 truncate">{player.name}</span>
-                      <span className="text-sm tabular-nums text-zinc-500">{player.rating}</span>
+                      <span className="min-w-0 flex-1 truncate">
+                        {player.name}
+                      </span>
+                      <span className="text-sm tabular-nums text-zinc-500">
+                        {player.rating}
+                      </span>
                     </label>
                   </li>
                 );
@@ -161,13 +174,21 @@ export function TeamBuilder({ players }: { players: Player[] }) {
           </p>
         )}
         {teamsOutdated && (
-          <p role="status" className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            Bazı oyuncuların puanı değişti. Güncel puanlarla takımları yeniden kurun.
+          <p
+            role="status"
+            className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800"
+          >
+            Bazı oyuncuların puanı değişti. Güncel puanlarla takımları yeniden
+            kurun.
           </p>
         )}
         {saved && (
-          <p role="status" className="mt-3 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-            Maç kaydedildi. Skoru aşağıdaki &quot;Son maçlar&quot; bölümünden girebilirsiniz.
+          <p
+            role="status"
+            className="mt-3 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
+          >
+            Maç kaydedildi. Skoru aşağıdaki &quot;Son maçlar&quot; bölümünden
+            girebilirsiniz.
           </p>
         )}
         {teams && (
@@ -187,14 +208,28 @@ export function TeamBuilder({ players }: { players: Player[] }) {
               </button>
             )}
             {!teamsOutdated && (
-              <a
-                href={whatsappUrl(teamsShareText(teams))}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-4 flex min-h-12 w-full items-center justify-center rounded-lg bg-green-700 px-4 font-semibold text-white hover:bg-green-800"
-              >
-                WhatsApp&apos;ta paylaş
-              </a>
+              <>
+                <a
+                  href={whatsappUrl(teamsShareText(teams))}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-4 flex min-h-12 w-full items-center justify-center rounded-lg bg-green-700 px-4 font-semibold text-white hover:bg-green-800"
+                >
+                  WhatsApp&apos;ta paylaş
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    shareLineupImage(teams).catch(() =>
+                      setError("Resim oluşturulamadı."),
+                    );
+                  }}
+                  className="mt-4 min-h-12 w-full rounded-lg border border-zinc-300 px-4 font-semibold text-zinc-700 hover:bg-zinc-50"
+                >
+                  🖼️ Resim olarak paylaş
+                </button>
+              </>
             )}
             <button
               type="button"
@@ -218,11 +253,24 @@ function TeamsResult({ teams }: { teams: Teams }) {
   return (
     <div className="mt-4" aria-live="polite">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <TeamCard name="A Takımı" team={teams.teamA} total={totalA} accent="emerald" />
-        <TeamCard name="B Takımı" team={teams.teamB} total={totalB} accent="sky" />
+        <TeamCard
+          name="A Takımı"
+          team={teams.teamA}
+          total={totalA}
+          accent="emerald"
+        />
+        <TeamCard
+          name="B Takımı"
+          team={teams.teamB}
+          total={totalB}
+          accent="sky"
+        />
       </div>
       <p className="mt-3 text-center text-sm text-zinc-600">
-        Puan farkı: <strong className="tabular-nums text-zinc-900">{Math.abs(totalA - totalB)}</strong>
+        Puan farkı:{" "}
+        <strong className="tabular-nums text-zinc-900">
+          {Math.abs(totalA - totalB)}
+        </strong>
       </p>
     </div>
   );
@@ -242,9 +290,12 @@ function TeamCard({
   const header = accent === "emerald" ? "bg-emerald-700" : "bg-sky-700";
   return (
     <div className="overflow-hidden rounded-lg border border-zinc-200 bg-white">
-      <div className={`flex items-baseline justify-between px-4 py-2 text-white ${header}`}>
+      <div
+        className={`flex items-baseline justify-between px-4 py-2 text-white ${header}`}
+      >
         <h3 className="font-semibold">
-          {name} <span className="font-normal opacity-80">({team.length} kişi)</span>
+          {name}{" "}
+          <span className="font-normal opacity-80">({team.length} kişi)</span>
         </h3>
         <span className="tabular-nums">
           <span className="text-sm opacity-80">Toplam </span>
