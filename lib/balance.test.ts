@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { balanceTeams, MAX_PLAYERS, type Player } from "./balance";
+import { balanceTeams, MAX_PLAYERS, type Player, balanceAlternatives, MAX_ALTERNATIVES, MAX_EXTRA_DIFF, type Teams } from "./balance";
 
 // --- Yardımcılar -------------------------------------------------------------
 
@@ -132,5 +132,32 @@ describe("balanceTeams", () => {
     balanceTeams(players);
 
     expect(players).toEqual(snapshot);
+  });
+});
+
+describe("balanceAlternatives", () => {
+  const players = [1400, 1300, 1200, 1100, 1050, 1000, 950, 900, 850, 800].map((rating, i) => ({
+    id: String(i),
+    name: `Oyuncu ${i}`,
+    rating,
+  }));
+  const diff = ({ teamA, teamB }: Teams) =>
+    Math.abs(teamA.reduce((s, p) => s + p.rating, 0) - teamB.reduce((s, p) => s + p.rating, 0));
+
+  it("birbirinden farklı kadroları farka göre sıralı döndürür", () => {
+    const options = balanceAlternatives(players);
+    expect(options.length).toBeGreaterThan(1);
+    expect(options.length).toBeLessThanOrEqual(MAX_ALTERNATIVES);
+    const keys = options.map((o) =>
+      [o.teamA, o.teamB].map((t) => t.map((p) => p.id).sort().join()).sort().join("|"),
+    );
+    expect(new Set(keys).size).toBe(options.length);
+    const diffs = options.map(diff);
+    expect(diffs).toEqual([...diffs].sort((a, b) => a - b));
+    expect(diffs.at(-1)! - diffs[0]).toBeLessThanOrEqual(MAX_EXTRA_DIFF);
+  });
+
+  it("iki oyuncuda tek kadro döndürür", () => {
+    expect(balanceAlternatives(players.slice(0, 2))).toHaveLength(1);
   });
 });

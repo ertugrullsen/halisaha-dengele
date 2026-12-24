@@ -10,7 +10,9 @@ const totalRating = (team: Player[]) => team.reduce((sum, p) => sum + p.rating, 
 
 export function TeamBuilder({ players }: { players: Player[] }) {
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
-  const [teams, setTeams] = useState<Teams | null>(null);
+  const [options, setOptions] = useState<Teams[]>([]);
+  const [optionIndex, setOptionIndex] = useState(0);
+  const teams: Teams | null = options[optionIndex] ?? null;
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [saving, startSaving] = useTransition();
@@ -22,7 +24,7 @@ export function TeamBuilder({ players }: { players: Player[] }) {
 
   function updateSelection(next: Set<string>) {
     setSelected(next);
-    setTeams(null);
+    setOptions([]);
     setError(null);
     setSaved(false);
   }
@@ -40,10 +42,11 @@ export function TeamBuilder({ players }: { players: Player[] }) {
     startTransition(async () => {
       const result = await buildTeams(selectedIds);
       if ("error" in result) {
-        setTeams(null);
+        setOptions([]);
         setError(result.error);
       } else {
-        setTeams(result.teams);
+        setOptions(result.options);
+        setOptionIndex(0);
       }
     });
   }
@@ -60,7 +63,7 @@ export function TeamBuilder({ players }: { players: Player[] }) {
         setError(result.error);
       } else {
         setSelected(new Set());
-        setTeams(null);
+        setOptions([]);
         setSaved(true);
       }
     });
@@ -169,6 +172,19 @@ export function TeamBuilder({ players }: { players: Player[] }) {
         {teams && (
           <>
             <TeamsResult teams={teams} />
+            {options.length > 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOptionIndex((optionIndex + 1) % options.length);
+                  setError(null);
+                }}
+                disabled={saving || pending}
+                className="mt-4 min-h-12 w-full rounded-lg border border-zinc-300 px-4 font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+              >
+                🔀 Başka kadro öner ({optionIndex + 1}/{options.length})
+              </button>
+            )}
             <button
               type="button"
               onClick={handleSave}

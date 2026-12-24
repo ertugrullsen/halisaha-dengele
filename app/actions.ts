@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { balanceTeams, MAX_PLAYERS, type Teams } from "@/lib/balance";
+import { balanceAlternatives, MAX_PLAYERS, type Teams } from "@/lib/balance";
 import { calculateEloUpdates } from "@/lib/elo";
 import { deleteOutcomeMessage, isUuid } from "@/lib/player-delete";
 import { parseLevel, parseRating, MAX_RATING, MIN_RATING } from "@/lib/rating";
@@ -110,7 +110,7 @@ export async function deletePlayer(playerId: string, name: string): Promise<Dele
   return { message };
 }
 
-export type BuildTeamsResult = { teams: Teams } | { error: string };
+export type BuildTeamsResult = { options: Teams[] } | { error: string };
 
 /**
  * Seçilen oyuncuların puanlarını veritabanından okuyup takımları kurar.
@@ -143,7 +143,7 @@ export async function buildTeams(playerIds: string[]): Promise<BuildTeamsResult>
     return { error: "Seçilen oyunculardan bazıları bulunamadı. Sayfayı yenileyip tekrar deneyin." };
   }
 
-  return { teams: balanceTeams(data) };
+  return { options: balanceAlternatives(data) };
 }
 
 // ---------------------------------------------------------------------------
