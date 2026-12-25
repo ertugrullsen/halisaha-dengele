@@ -67,7 +67,7 @@ async function HomeContent() {
         </Link>
         <Link
           href="/giris"
-          className="flex min-h-12 items-center justify-center rounded-lg border border-zinc-300 bg-white px-4 font-semibold text-zinc-800 hover:bg-zinc-50"
+          className="flex min-h-12 items-center justify-center rounded-lg border border-zinc-300 bg-white px-4 font-semibold hover:bg-zinc-50"
         >
           Giriş yap
         </Link>
