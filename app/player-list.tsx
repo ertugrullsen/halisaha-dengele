@@ -6,7 +6,15 @@ import { deleteConfirmationMessage } from "@/lib/player-delete";
 import { MAX_RATING, MIN_RATING } from "@/lib/rating";
 import { deletePlayer, updatePlayerRating } from "./actions";
 
-export function PlayerList({ players }: { players: Player[] }) {
+export function PlayerList({
+  players,
+  groupId,
+  canEdit,
+}: {
+  players: Player[];
+  groupId: string;
+  canEdit: boolean;
+}) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ text: string; isError: boolean } | null>(null);
@@ -17,7 +25,7 @@ export function PlayerList({ players }: { players: Player[] }) {
     setFeedback(null);
     setDeletingId(player.id);
     startTransition(async () => {
-      const result = await deletePlayer(player.id, player.name);
+      const result = await deletePlayer(groupId, player.id, player.name);
       setDeletingId(null);
       setFeedback(
         "error" in result
@@ -40,7 +48,9 @@ export function PlayerList({ players }: { players: Player[] }) {
     return (
       <div className="mt-4">
         {feedbackMessage}
-        <p className="text-sm text-zinc-500">Henüz oyuncu yok. İlk oyuncuyu yukarıdan ekleyin.</p>
+        <p className="text-sm text-zinc-500">
+          {canEdit ? "Henüz oyuncu yok. İlk oyuncuyu yukarıdan ekleyin." : "Bu grupta henüz oyuncu yok."}
+        </p>
       </div>
     );
   }
@@ -56,6 +66,7 @@ export function PlayerList({ players }: { players: Player[] }) {
           <li key={player.id} className="px-3 py-2">
             {editingId === player.id ? (
               <EditRatingRow
+                groupId={groupId}
                 player={player}
                 onDone={() => setEditingId(null)}
               />
@@ -64,6 +75,8 @@ export function PlayerList({ players }: { players: Player[] }) {
                 <span className="w-6 text-right text-sm tabular-nums text-zinc-400">{i + 1}</span>
                 <span className="min-w-0 flex-1 truncate">{player.name}</span>
                 <span className="font-semibold tabular-nums">{player.rating}</span>
+                {canEdit && (
+                  <>
                 <button
                   type="button"
                   onClick={() => setEditingId(player.id)}
@@ -81,6 +94,8 @@ export function PlayerList({ players }: { players: Player[] }) {
                 >
                   {deletingId === player.id ? "Siliniyor…" : "Sil"}
                 </button>
+                  </>
+                )}
               </div>
             )}
           </li>
@@ -90,7 +105,15 @@ export function PlayerList({ players }: { players: Player[] }) {
   );
 }
 
-function EditRatingRow({ player, onDone }: { player: Player; onDone: () => void }) {
+function EditRatingRow({
+  groupId,
+  player,
+  onDone,
+}: {
+  groupId: string;
+  player: Player;
+  onDone: () => void;
+}) {
   const [value, setValue] = useState(String(player.rating));
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -104,7 +127,7 @@ function EditRatingRow({ player, onDone }: { player: Player; onDone: () => void 
     }
     setError(null);
     startTransition(async () => {
-      const result = await updatePlayerRating(player.id, value);
+      const result = await updatePlayerRating(groupId, player.id, value);
       if (result.error) setError(result.error);
       else onDone();
     });

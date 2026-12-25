@@ -1,15 +1,51 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { ADMIN_REQUIRED, isAdmin } from "@/lib/admin";
 import { balanceAlternatives, MAX_PLAYERS, type Teams } from "@/lib/balance";
 import { calculateEloUpdates } from "@/lib/elo";
 import { deleteOutcomeMessage, isUuid } from "@/lib/player-delete";
 import { parseLevel, parseRating, MAX_RATING, MIN_RATING } from "@/lib/rating";
 import { MAX_SCORE, parseScore } from "@/lib/score";
-import { supabase } from "@/lib/supabase";
+import { createClient } from "@/lib/supabase/server";
 
 const MAX_NAME_LENGTH = 50;
+const LOGIN_REQUIRED = "Devam etmek için giriş yapın.";
+const ORGANIZER_REQUIRED = "Bu işlemi yalnızca grubun organizatörleri yapabilir.";
+
+type Db = Awaited<ReturnType<typeof createClient>>;
+
+/**
+ * İşlemi yapan kişinin giriş yaptığını ve grubun üyesi olduğunu doğrular.
+ * `organizerOnly` ise rolün organizatör olması da şart. Asıl güvenlik veritabanı
+ * kurallarındadır (RLS); buradaki denetim kullanıcıya anlaşılır bir mesaj vermek içindir.
+ */
+async function groupAccess(
+  groupId: unknown,
+  organizerOnly: boolean,
+): Promise<{ supabase: Db; groupId: string } | { error: string }> {
+  if (!isUuid(groupId)) return { error: "Geçersiz grup." };
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: LOGIN_REQUIRED };
+
+  const { data, error } = await supabase
+    .from("group_members")
+    .select("role")
+    .eq("group_id", groupId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (error) {
+    console.error("Üyelik doğrulanamadı:", error);
+    return { error: "Üyelik doğrulanamadı. Lütfen tekrar deneyin." };
+  }
+  if (!data) return { error: "Bu grubun üyesi değilsiniz." };
+  if (organizerOnly && data.role !== "organizer") return { error: ORGANIZER_REQUIRED };
+
+  return { supabase, groupId };
+}
 
 export type AddPlayerState = { error?: string };
 
@@ -17,7 +53,9 @@ export async function addPlayer(
   _prev: AddPlayerState,
   formData: FormData,
 ): Promise<AddPlayerState> {
-  if (!(await isAdmin())) return { error: ADMIN_REQUIRED };
+  const access = await groupAccess(formData.get("groupId"), true);
+  if ("error" in access) return { error: access.error };
+  const { supabase, groupId } = access;
 
   const name = String(formData.get("name") ?? "")
     .trim()
@@ -35,7 +73,9 @@ export async function addPlayer(
   // Seviye seçilmediyse puan gönderilmez; veritabanı varsayılanı (1000) kullanılır.
   const { error } = await supabase
     .from("players")
-    .insert(rating === undefined ? { name } : { name, rating });
+    .insert(
+      rating === undefined ? { group_id: groupId, name } : { group_id: groupId, name, rating },
+    );
   if (error) {
     if (error.code === "23505") {
       return { error: `"${name}" adında bir oyuncu zaten var.` };
@@ -51,14 +91,15 @@ export async function addPlayer(
 export type UpdateRatingResult = { error?: string };
 
 export async function updatePlayerRating(
+  groupId: string,
   playerId: string,
   value: unknown,
 ): Promise<UpdateRatingResult> {
-  if (!(await isAdmin())) return { error: ADMIN_REQUIRED };
+  const access = await groupAccess(groupId, true);
+  if ("error" in access) return { error: access.error };
+  const { supabase } = access;
 
-  if (typeof playerId !== "string" || !playerId) {
-    return { error: "Geçersiz oyuncu." };
-  }
+  if (!isUuid(playerId)) return { error: "Geçersiz oyuncu." };
   const rating = parseRating(value);
   if (rating === null) {
     return { error: `Puan ${MIN_RATING} ile ${MAX_RATING} arasında bir tam sayı olmalı.` };
@@ -68,6 +109,7 @@ export async function updatePlayerRating(
     .from("players")
     .update({ rating })
     .eq("id", playerId)
+    .eq("group_id", access.groupId)
     .is("deleted_at", null)
     .select("id");
 
@@ -89,8 +131,14 @@ export type DeletePlayerResult = { message: string } | { error: string };
  * Oyuncuyu siler. Maç geçmişi olan oyuncu tamamen silinmez, arşivlenir; böylece
  * geçmiş maç kayıtları bozulmaz (bkz. supabase/003_delete_player.sql).
  */
-export async function deletePlayer(playerId: string, name: string): Promise<DeletePlayerResult> {
-  if (!(await isAdmin())) return { error: ADMIN_REQUIRED };
+export async function deletePlayer(
+  groupId: string,
+  playerId: string,
+  name: string,
+): Promise<DeletePlayerResult> {
+  const access = await groupAccess(groupId, true);
+  if ("error" in access) return { error: access.error };
+  const { supabase } = access;
 
   if (!isUuid(playerId)) return { error: "Geçersiz oyuncu." };
   const displayName = typeof name === "string" && name ? name : "Oyuncu";
@@ -98,12 +146,6 @@ export async function deletePlayer(playerId: string, name: string): Promise<Dele
   const { data, error } = await supabase.rpc("delete_player", { p_player_id: playerId });
   if (error) {
     console.error("Oyuncu silinemedi:", error);
-    if (error.code === "PGRST202") {
-      return {
-        error:
-          "Veritabanı fonksiyonu bulunamadı. supabase/003_delete_player.sql dosyasını Supabase'de çalıştırın.",
-      };
-    }
     return { error: rpcErrorMessage(error, "Oyuncu silinemedi. Lütfen tekrar deneyin.") };
   }
 
@@ -121,9 +163,14 @@ export type BuildTeamsResult = { options: Teams[] } | { error: string };
 
 /**
  * Seçilen oyuncuların puanlarını veritabanından okuyup takımları kurar.
- * Puanlar istemciden alınmaz, böylece değiştirilemez.
+ * Puanlar istemciden alınmaz, böylece değiştirilemez. Grubun her üyesi (izleyici
+ * dahil) takım kurabilir; bir şey kaydedilmez.
  */
-export async function buildTeams(playerIds: string[]): Promise<BuildTeamsResult> {
+export async function buildTeams(groupId: string, playerIds: string[]): Promise<BuildTeamsResult> {
+  const access = await groupAccess(groupId, false);
+  if ("error" in access) return { error: access.error };
+  const { supabase } = access;
+
   if (!Array.isArray(playerIds) || playerIds.some((id) => typeof id !== "string")) {
     return { error: "Geçersiz oyuncu seçimi." };
   }
@@ -139,6 +186,7 @@ export async function buildTeams(playerIds: string[]): Promise<BuildTeamsResult>
   const { data, error } = await supabase
     .from("players")
     .select("id, name, rating")
+    .eq("group_id", access.groupId)
     .in("id", ids)
     .is("deleted_at", null);
 
@@ -160,15 +208,14 @@ export async function buildTeams(playerIds: string[]): Promise<BuildTeamsResult>
 export type MatchActionResult = { error?: string };
 
 /** Supabase RPC hatalarını kullanıcıya gösterilecek Türkçe mesaja çevirir. */
-function rpcErrorMessage(
-  error: { code?: string; message: string },
-  fallback: string,
-): string {
+function rpcErrorMessage(error: { code?: string; message: string }, fallback: string): string {
   // P0001: SQL fonksiyonundaki `raise exception` — mesajları zaten Türkçe.
   if (error.code === "P0001") return error.message;
-  // PGRST202: fonksiyon bulunamadı (002_match_functions.sql çalıştırılmamış).
+  // 42501: veritabanı kuralı (RLS) reddetti.
+  if (error.code === "42501") return ORGANIZER_REQUIRED;
+  // PGRST202: fonksiyon bulunamadı (ilgili SQL dosyası çalıştırılmamış).
   if (error.code === "PGRST202") {
-    return "Veritabanı fonksiyonu bulunamadı. supabase/002_match_functions.sql dosyasını Supabase'de çalıştırın.";
+    return "Veritabanı fonksiyonu bulunamadı. supabase klasöründeki SQL dosyalarının hepsi sırayla çalıştırılmalı.";
   }
   if (error.code === "23503") return "Oyunculardan biri bulunamadı. Sayfayı yenileyip tekrar deneyin.";
   return fallback;
@@ -178,8 +225,14 @@ const isIdList = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((id) => typeof id === "string" && id.length > 0);
 
 /** Kurulan takımları yeni bir maç olarak kaydeder (durum: planlandı). */
-export async function saveMatch(teamAIds: string[], teamBIds: string[]): Promise<MatchActionResult> {
-  if (!(await isAdmin())) return { error: ADMIN_REQUIRED };
+export async function saveMatch(
+  groupId: string,
+  teamAIds: string[],
+  teamBIds: string[],
+): Promise<MatchActionResult> {
+  const access = await groupAccess(groupId, true);
+  if ("error" in access) return { error: access.error };
+  const { supabase } = access;
 
   if (!isIdList(teamAIds) || !isIdList(teamBIds) || teamAIds.length === 0 || teamBIds.length === 0) {
     return { error: "Her iki takımda da en az bir oyuncu olmalı." };
@@ -192,7 +245,11 @@ export async function saveMatch(teamAIds: string[], teamBIds: string[]): Promise
     return { error: `Bir maçta en fazla ${MAX_PLAYERS} oyuncu olabilir.` };
   }
 
-  const { error } = await supabase.rpc("create_match", { p_team_a: teamAIds, p_team_b: teamBIds });
+  const { error } = await supabase.rpc("create_match", {
+    p_group_id: access.groupId,
+    p_team_a: teamAIds,
+    p_team_b: teamBIds,
+  });
   if (error) {
     console.error("Maç kaydedilemedi:", error);
     return { error: rpcErrorMessage(error, "Maç kaydedilemedi. Lütfen tekrar deneyin.") };
@@ -212,13 +269,16 @@ type RosterRow = {
  * Puanlar lib/elo.ts ile hesaplanır, hepsi complete_match RPC'si ile tek işlemde yazılır.
  */
 export async function completeMatch(
+  groupId: string,
   matchId: string,
   scoreAInput: unknown,
   scoreBInput: unknown,
 ): Promise<MatchActionResult> {
-  if (!(await isAdmin())) return { error: ADMIN_REQUIRED };
+  const access = await groupAccess(groupId, true);
+  if ("error" in access) return { error: access.error };
+  const { supabase } = access;
 
-  if (typeof matchId !== "string" || !matchId) return { error: "Geçersiz maç." };
+  if (!isUuid(matchId)) return { error: "Geçersiz maç." };
 
   const scoreA = parseScore(scoreAInput);
   const scoreB = parseScore(scoreBInput);
@@ -230,6 +290,7 @@ export async function completeMatch(
     .from("matches")
     .select("status, match_players(team, players(id, rating))")
     .eq("id", matchId)
+    .eq("group_id", access.groupId)
     .maybeSingle();
 
   if (readError) {
@@ -275,15 +336,18 @@ export async function completeMatch(
 }
 
 /** Oynanmamış (planlanmış) bir maçı iptal eder. Puanlar değişmez. */
-export async function cancelMatch(matchId: string): Promise<MatchActionResult> {
-  if (!(await isAdmin())) return { error: ADMIN_REQUIRED };
+export async function cancelMatch(groupId: string, matchId: string): Promise<MatchActionResult> {
+  const access = await groupAccess(groupId, true);
+  if ("error" in access) return { error: access.error };
+  const { supabase } = access;
 
-  if (typeof matchId !== "string" || !matchId) return { error: "Geçersiz maç." };
+  if (!isUuid(matchId)) return { error: "Geçersiz maç." };
 
   const { data, error } = await supabase
     .from("matches")
     .update({ status: "cancelled" })
     .eq("id", matchId)
+    .eq("group_id", access.groupId)
     .eq("status", "planned")
     .select("id");
 
@@ -303,8 +367,10 @@ export async function cancelMatch(matchId: string): Promise<MatchActionResult> {
  * Maçı geçmişten kaldırır (yumuşak silme). Oyuncu puanları değişmez.
  * Sonucu beklenen maç silinemez; önce tamamlanmalı ya da iptal edilmeli.
  */
-export async function deleteMatch(matchId: string): Promise<MatchActionResult> {
-  if (!(await isAdmin())) return { error: ADMIN_REQUIRED };
+export async function deleteMatch(groupId: string, matchId: string): Promise<MatchActionResult> {
+  const access = await groupAccess(groupId, true);
+  if ("error" in access) return { error: access.error };
+  const { supabase } = access;
 
   if (!isUuid(matchId)) return { error: "Geçersiz maç." };
 
@@ -312,6 +378,7 @@ export async function deleteMatch(matchId: string): Promise<MatchActionResult> {
     .from("matches")
     .update({ deleted_at: new Date().toISOString() })
     .eq("id", matchId)
+    .eq("group_id", access.groupId)
     .neq("status", "planned")
     .is("deleted_at", null)
     .select("id");

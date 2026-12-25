@@ -1,34 +1,67 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ADMIN_COOKIE } from "@/lib/admin";
-import { adminToken, isValidToken } from "@/lib/admin-token";
+import { authErrorMessage } from "@/lib/auth-errors";
+import { safeNext } from "@/lib/safe-next";
+import { createClient } from "@/lib/supabase/server";
 
-export type LoginState = { error?: string };
+export type AuthState = { error?: string; info?: string };
 
-export async function login(_prev: LoginState, formData: FormData): Promise<LoginState> {
-  const password = process.env.ADMIN_PASSWORD;
-  if (!password) return { error: "Sunucuda ADMIN_PASSWORD tanımlı değil." };
+const MIN_PASSWORD_LENGTH = 8;
+const MAX_DISPLAY_NAME_LENGTH = 40;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-  const token = adminToken(String(formData.get("password") ?? ""));
-  if (!isValidToken(token, password)) {
-    // Art arda denemeyi yavaşlatır.
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    return { error: "Şifre yanlış." };
+const text = (formData: FormData, key: string) => String(formData.get(key) ?? "");
+
+export async function signIn(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const email = text(formData, "email").trim();
+  const password = text(formData, "password");
+  if (!email || !password) return { error: "E-posta ve şifre gerekli." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) {
+    console.error("Giriş yapılamadı:", error.code);
+    return { error: authErrorMessage(error) };
   }
-
-  (await cookies()).set(ADMIN_COOKIE, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 90,
-  });
-  redirect("/");
+  redirect(safeNext(formData.get("next")));
 }
 
-export async function logout(): Promise<void> {
-  (await cookies()).delete(ADMIN_COOKIE);
+export async function signUp(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const email = text(formData, "email").trim();
+  const password = text(formData, "password");
+  const displayName = text(formData, "displayName").trim().replace(/\s+/g, " ");
+
+  if (!displayName) return { error: "Görünen ad boş olamaz." };
+  if (displayName.length > MAX_DISPLAY_NAME_LENGTH) {
+    return { error: `Görünen ad en fazla ${MAX_DISPLAY_NAME_LENGTH} karakter olabilir.` };
+  }
+  if (!EMAIL_PATTERN.test(email)) return { error: "E-posta adresi geçerli görünmüyor." };
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return { error: `Şifre en az ${MIN_PASSWORD_LENGTH} karakter olmalı.` };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: { data: { display_name: displayName } },
+  });
+  if (error) {
+    console.error("Kayıt olunamadı:", error.code);
+    return { error: authErrorMessage(error) };
+  }
+  // E-posta doğrulaması açıksa oturum hemen açılmaz.
+  if (!data.session) {
+    return {
+      info: "Hesabınız oluşturuldu. E-postanıza gelen bağlantıya basarak doğrulayın, sonra giriş yapın.",
+    };
+  }
+  redirect(safeNext(formData.get("next")));
+}
+
+export async function signOut(): Promise<void> {
+  const supabase = await createClient();
+  await supabase.auth.signOut();
   redirect("/");
 }

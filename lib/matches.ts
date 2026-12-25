@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { supabase } from "./supabase";
+import { createClient } from "./supabase/server";
 
 export type MatchStatus = "planned" | "completed" | "cancelled";
 
@@ -34,15 +34,17 @@ type MatchRow = {
 
 export const RECENT_MATCH_LIMIT = 10;
 
-/** En yeni maçlar, kadrolarıyla birlikte. Her istekte taze okunur. */
-export async function getRecentMatches(): Promise<MatchSummary[]> {
+/** Grubun en yeni maçları, kadrolarıyla birlikte. Her istekte taze okunur. */
+export async function getRecentMatches(groupId: string): Promise<MatchSummary[]> {
   await connection();
+  const supabase = await createClient();
 
   const { data, error } = await supabase
     .from("matches")
     .select(
       "id, played_at, status, team_a_score, team_b_score, match_players(team, rating_change, players(id, name))",
     )
+    .eq("group_id", groupId)
     .is("deleted_at", null)
     .order("played_at", { ascending: false })
     .limit(RECENT_MATCH_LIMIT);

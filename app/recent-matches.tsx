@@ -18,11 +18,21 @@ const STATUS_LABEL: Record<MatchStatus, { text: string; className: string }> = {
   cancelled: { text: "İptal edildi", className: "bg-zinc-200 text-zinc-600" },
 };
 
-export function RecentMatches({ matches }: { matches: MatchSummary[] }) {
+export function RecentMatches({
+  matches,
+  groupId,
+  canEdit,
+}: {
+  matches: MatchSummary[];
+  groupId: string;
+  canEdit: boolean;
+}) {
   if (matches.length === 0) {
     return (
       <p className="text-sm text-zinc-500">
-        Henüz kayıtlı maç yok. Takımları kurduktan sonra &quot;Maçı Kaydet&quot;e basın.
+        {canEdit
+          ? "Henüz kayıtlı maç yok. Takımları kurduktan sonra \"Maçı Kaydet\"e basın."
+          : "Henüz kayıtlı maç yok."}
       </p>
     );
   }
@@ -31,14 +41,22 @@ export function RecentMatches({ matches }: { matches: MatchSummary[] }) {
     <ul className="flex flex-col gap-3">
       {matches.map((match) => (
         <li key={match.id}>
-          <MatchCard match={match} />
+          <MatchCard match={match} groupId={groupId} canEdit={canEdit} />
         </li>
       ))}
     </ul>
   );
 }
 
-function MatchCard({ match }: { match: MatchSummary }) {
+function MatchCard({
+  match,
+  groupId,
+  canEdit,
+}: {
+  match: MatchSummary;
+  groupId: string;
+  canEdit: boolean;
+}) {
   const status = STATUS_LABEL[match.status];
   const completed = match.status === "completed";
 
@@ -69,16 +87,17 @@ function MatchCard({ match }: { match: MatchSummary }) {
         <Roster title="B Takımı" players={match.teamB} titleClass="text-sky-700" showChange={completed} />
       </div>
 
-      {match.status === "planned" ? (
-        <ResultForm matchId={match.id} />
-      ) : (
-        <DeleteMatchButton matchId={match.id} />
-      )}
+      {canEdit &&
+        (match.status === "planned" ? (
+          <ResultForm groupId={groupId} matchId={match.id} />
+        ) : (
+          <DeleteMatchButton groupId={groupId} matchId={match.id} />
+        ))}
     </article>
   );
 }
 
-function DeleteMatchButton({ matchId }: { matchId: string }) {
+function DeleteMatchButton({ groupId, matchId }: { groupId: string; matchId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -86,7 +105,7 @@ function DeleteMatchButton({ matchId }: { matchId: string }) {
     if (!window.confirm("Bu maç geçmişten silinsin mi? Oyuncu puanları değişmez.")) return;
     setError(null);
     startTransition(async () => {
-      const result = await deleteMatch(matchId);
+      const result = await deleteMatch(groupId, matchId);
       if (result.error) setError(result.error);
     });
   }
@@ -142,7 +161,7 @@ function RatingChange({ value }: { value: number }) {
   return <span className={`shrink-0 tabular-nums ${className}`}>{text}</span>;
 }
 
-function ResultForm({ matchId }: { matchId: string }) {
+function ResultForm({ groupId, matchId }: { groupId: string; matchId: string }) {
   const [scoreA, setScoreA] = useState("");
   const [scoreB, setScoreB] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -152,7 +171,7 @@ function ResultForm({ matchId }: { matchId: string }) {
     event.preventDefault();
     setError(null);
     startTransition(async () => {
-      const result = await completeMatch(matchId, scoreA, scoreB);
+      const result = await completeMatch(groupId, matchId, scoreA, scoreB);
       if (result.error) setError(result.error);
     });
   }
@@ -161,7 +180,7 @@ function ResultForm({ matchId }: { matchId: string }) {
     if (!window.confirm("Bu maç iptal edilsin mi? Oyuncu puanları değişmez.")) return;
     setError(null);
     startTransition(async () => {
-      const result = await cancelMatch(matchId);
+      const result = await cancelMatch(groupId, matchId);
       if (result.error) setError(result.error);
     });
   }

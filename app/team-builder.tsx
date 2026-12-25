@@ -11,7 +11,15 @@ import { Section } from "./section";
 const totalRating = (team: Player[]) =>
   team.reduce((sum, p) => sum + p.rating, 0);
 
-export function TeamBuilder({ players }: { players: Player[] }) {
+export function TeamBuilder({
+  players,
+  groupId,
+  canEdit,
+}: {
+  players: Player[];
+  groupId: string;
+  canEdit: boolean;
+}) {
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [options, setOptions] = useState<Teams[]>([]);
   const [optionIndex, setOptionIndex] = useState(0);
@@ -45,7 +53,7 @@ export function TeamBuilder({ players }: { players: Player[] }) {
     setError(null);
     setSaved(false);
     startTransition(async () => {
-      const result = await buildTeams(selectedIds);
+      const result = await buildTeams(groupId, selectedIds);
       if ("error" in result) {
         setOptions([]);
         setError(result.error);
@@ -61,6 +69,7 @@ export function TeamBuilder({ players }: { players: Player[] }) {
     setError(null);
     startSaving(async () => {
       const result = await saveMatch(
+        groupId,
         teams.teamA.map((p) => p.id),
         teams.teamB.map((p) => p.id),
       );
@@ -88,7 +97,9 @@ export function TeamBuilder({ players }: { players: Player[] }) {
     <>
       <Section step={2} title="Maça gelenler">
         {players.length === 0 ? (
-          <p className="text-sm text-zinc-500">Önce oyuncu ekleyin.</p>
+          <p className="text-sm text-zinc-500">
+            {canEdit ? "Önce oyuncu ekleyin." : "Grupta henüz oyuncu yok."}
+          </p>
         ) : (
           <>
             <div className="mb-3 flex items-center justify-between gap-2 text-sm">
@@ -231,6 +242,7 @@ export function TeamBuilder({ players }: { players: Player[] }) {
                 </button>
               </>
             )}
+            {canEdit && (
             <button
               type="button"
               onClick={handleSave}
@@ -239,6 +251,7 @@ export function TeamBuilder({ players }: { players: Player[] }) {
             >
               {saving ? "Kaydediliyor…" : "Maçı Kaydet"}
             </button>
+            )}
           </>
         )}
       </Section>
